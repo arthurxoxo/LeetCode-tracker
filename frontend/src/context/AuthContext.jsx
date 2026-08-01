@@ -56,8 +56,8 @@ export function AuthProvider({ children }) {
       setUser(data.user);
       return true;
     } catch (err) {
-      setMessage('Server connection failed.');
-      console.error(err);
+      setMessage('Server connection failed. Check if backend is running.');
+      console.error('Login error:', err.message, err);
       return false;
     }
   };
