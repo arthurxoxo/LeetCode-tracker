@@ -38,45 +38,74 @@ function AppContent() {
 
   return (
     <BrowserRouter>
-      <div className="app-layout">
-        {user && <Navbar />}
-        <main className="main-content">
-          <Routes>
-            <Route
-              path="/auth"
-              element={
-                <PublicRoute>
-                  <Auth />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/"
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/tracker"
-              element={
-                <ProtectedRoute>
-                  <Tracker />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/analytics"
-              element={
-                <ProtectedRoute>
-                  <Analytics />
-                </ProtectedRoute>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
+      <div className="site-root">
+        {/* Layered ambient background */}
+        <div className="site-backdrop" aria-hidden="true">
+          <div className="backdrop-grid" />
+          <div className="backdrop-dots" />
+          <div className="backdrop-glow backdrop-glow-primary" />
+          <div className="backdrop-glow backdrop-glow-emerald" />
+          <div className="backdrop-glow backdrop-glow-amber" />
+        </div>
+
+        <div className={`app-layout ${user ? 'authenticated' : 'guest'}`}>
+          {user && <Navbar />}
+          <main className="main-content">
+            <Routes>
+              <Route
+                path="/auth"
+                element={
+                  <PublicRoute>
+                    <Auth />
+                  </PublicRoute>
+                }
+              />
+              <Route
+                path="/"
+                element={
+                  <ProtectedRoute>
+                    <Dashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/tracker"
+                element={
+                  <ProtectedRoute>
+                    <Tracker />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/analytics"
+                element={
+                  <ProtectedRoute>
+                    <Analytics />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
+
+          {user && (
+            <footer className="site-footer">
+              <div className="footer-brand">
+                <span className="footer-dot" />
+                <span>LeetCode Tracker</span>
+              </div>
+              <div className="footer-features">
+                <span>Local-Time Streaks</span>
+                <span className="footer-sep">•</span>
+                <span>Auto-Sync</span>
+                <span className="footer-sep">•</span>
+                <span>52-Week Heatmap</span>
+                <span className="footer-sep">•</span>
+                <span>Revision Queue</span>
+              </div>
+            </footer>
+          )}
+        </div>
       </div>
     </BrowserRouter>
   );

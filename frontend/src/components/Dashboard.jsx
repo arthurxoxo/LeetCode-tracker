@@ -329,6 +329,7 @@ export default function Dashboard() {
   }
 
   const isConnected = user?.leetcodeUsername && user?.leetcodeStats?.solvedAll > 0;
+  const activeLast7Count = last7Days.filter((d) => d.solved).length;
 
   return (
     <div className="dashboard-container">
@@ -336,17 +337,26 @@ export default function Dashboard() {
       {/* Welcome Banner */}
       <section className="welcome-banner card">
         <div className="welcome-content">
-          <p className="banner-date">
-            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-          </p>
+          <div className="banner-meta-row">
+            <p className="banner-date">
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            </p>
+            <span className={`banner-sync-pill ${isConnected ? 'synced' : 'local'}`}>
+              <span className="status-dot" />
+              {isConnected ? `Synced • @${user.leetcodeUsername}` : 'Local Workspace'}
+            </span>
+          </div>
           <h1>{greeting}, {user?.name}!</h1>
           <p>
             {isConnected
-              ? `Your LeetCode profile "${user.leetcodeUsername}" is synced. Conquered ${stats.solved} problems!`
-              : "Ready to start tracking? Link your LeetCode profile to auto-sync your submission statistics!"}
+              ? `Your LeetCode profile "${user.leetcodeUsername}" is synced. ${stats.solved} problems solved with a ${streakInfo.current}-day active streak.`
+              : "Ready to track your grind? Link your LeetCode profile below to auto-sync stats, difficulty counts, and streaks."}
           </p>
         </div>
         <div className="welcome-cta">
+          <button className="btn-secondary" onClick={() => navigate('/analytics')}>
+            View Analytics
+          </button>
           <button className="btn-primary" onClick={() => navigate('/tracker')}>
             + Log Problem
           </button>
@@ -435,7 +445,7 @@ export default function Dashboard() {
             </svg>
           </div>
           <div className="stat-info">
-            <span className="stat-label">LeetCode Solved</span>
+            <span className="stat-label">{isConnected ? 'LeetCode Solved' : 'Problems Solved'}</span>
             <strong className="stat-value">{stats.solved}</strong>
           </div>
         </div>
@@ -461,7 +471,7 @@ export default function Dashboard() {
           </div>
           <div className="stat-info">
             <span className="stat-label font-orange">
-              {streakInfo.isLeetcode ? 'LeetCode Streak' : 'Local Streak'}
+              {streakInfo.isLeetcode ? 'LeetCode Streak' : 'Current Streak'}
             </span>
             <strong className="stat-value font-orange">
               {streakInfo.current} {streakInfo.current === 1 ? 'Day' : 'Days'}
@@ -476,15 +486,26 @@ export default function Dashboard() {
         <div className="card streak-card">
           <div className="card-header">
             <h3>Consistency Map</h3>
-            <span className="streak-longest-badge">
-              {streakInfo.isLeetcode ? 'Leetcode Cal' : `Longest: ${streakInfo.longest}d`}
-            </span>
+            <div className="streak-header-badges">
+              <span className="streak-active-pill">{activeLast7Count}/7 active</span>
+              <span className="streak-longest-badge">
+                Best: {streakInfo.longest}d
+              </span>
+            </div>
           </div>
-          <p className="card-description">Solve at least one problem daily to sustain your momentum.</p>
+          <p className="card-description">
+            {streakInfo.isLeetcode
+              ? 'Last 7 days combining your LeetCode calendar and logged solves.'
+              : 'Solve at least one problem daily to sustain your momentum.'}
+          </p>
           
           <div className="streak-days-row">
             {last7Days.map((day) => (
-              <div key={day.date} className={`streak-day-cell ${day.solved ? 'completed' : ''} ${day.isToday ? 'today' : ''}`}>
+              <div
+                key={day.date}
+                title={`${day.date}${day.isToday ? ' (Today)' : ''}: ${day.solved ? 'Active' : 'No solves'}`}
+                className={`streak-day-cell ${day.solved ? 'completed' : ''} ${day.isToday ? 'today' : ''}`}
+              >
                 <span className="streak-day-name">{day.name}</span>
                 <div className="streak-indicator">
                   {day.solved ? (
@@ -495,6 +516,7 @@ export default function Dashboard() {
                     <span className="dot"></span>
                   )}
                 </div>
+                <span className="streak-day-date">{day.isToday ? 'Today' : day.date.slice(8)}</span>
               </div>
             ))}
           </div>
@@ -502,8 +524,11 @@ export default function Dashboard() {
 
         {/* Difficulty breakdown radial bars */}
         <div className="card difficulty-breakdown-card">
-          <h3>Difficulty Breakdown</h3>
-          <p className="card-description">Ratio of solved problems grouped by Leetcode difficulty.</p>
+          <div className="card-header">
+            <h3>Difficulty Breakdown</h3>
+            <span className="card-meta-pill">{stats.solved} total</span>
+          </div>
+          <p className="card-description">Share of solved problems grouped by difficulty level.</p>
           
           <div className="difficulty-radial-container">
             {/* Easy Circle */}
@@ -526,7 +551,7 @@ export default function Dashboard() {
               </div>
               <div className="meter-info">
                 <span className="meter-title text-easy">Easy</span>
-                <span className="meter-count">{stats.easy.solved}</span>
+                <span className="meter-count">{stats.easy.solved} solved</span>
               </div>
             </div>
 
@@ -550,7 +575,7 @@ export default function Dashboard() {
               </div>
               <div className="meter-info">
                 <span className="meter-title text-medium">Medium</span>
-                <span className="meter-count">{stats.medium.solved}</span>
+                <span className="meter-count">{stats.medium.solved} solved</span>
               </div>
             </div>
 
@@ -574,7 +599,7 @@ export default function Dashboard() {
               </div>
               <div className="meter-info">
                 <span className="meter-title text-hard">Hard</span>
-                <span className="meter-count">{stats.hard.solved}</span>
+                <span className="meter-count">{stats.hard.solved} solved</span>
               </div>
             </div>
           </div>
@@ -585,18 +610,28 @@ export default function Dashboard() {
       <section className="dashboard-grid">
         {/* Achievements list */}
         <div className="card achievements-card">
-          <h3>Achievements</h3>
+          <div className="card-header">
+            <h3>Achievements</h3>
+            <span className="card-meta-pill">
+              {achievements.filter((a) => a.unlocked).length}/{achievements.length} unlocked
+            </span>
+          </div>
           <p className="card-description">Earn badges by hitting milestones and tracking consistency.</p>
           <div className="achievements-list-grid">
             {achievements.map((a) => (
               <div key={a.id} className={`achievement-badge-card ${a.unlocked ? 'unlocked' : 'locked'}`}>
                 <div className="achievement-icon">
                   {a.unlocked ? (
-                    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-                      <path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" />
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                      <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                      <path d="M4 22h16" />
+                      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                      <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
                     </svg>
                   ) : (
-                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                     </svg>
@@ -614,7 +649,10 @@ export default function Dashboard() {
 
         {/* Review list */}
         <div className="card urgent-reviews-card">
-          <h3>Focus Checkup</h3>
+          <div className="card-header">
+            <h3>Focus Checkup</h3>
+            <span className="card-meta-pill">{stats.review} queued</span>
+          </div>
           <p className="card-description">Problems flagged for revision. Re-verify notes before resolving.</p>
           {urgentReviews.length === 0 ? (
             <div className="empty-reviews-state">
@@ -626,26 +664,29 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="reviews-list">
-              {urgentReviews.map((prob) => (
-                <div key={prob._id} className="review-item-row" onClick={() => navigate('/tracker')}>
-                  <div className="review-info">
-                    <span className="review-title">{prob.title}</span>
-                    <div className="review-meta">
-                      <span className={`difficulty-pill ${prob.difficulty.toLowerCase()}`}>
-                        {prob.difficulty}
-                      </span>
-                      {prob.tags && prob.tags.slice(0, 2).map((t) => (
-                        <span key={t} className="tag-pill-micro">{t}</span>
-                      ))}
+              {urgentReviews.map((prob) => {
+                const diff = prob.difficulty || 'Medium';
+                return (
+                  <div key={prob._id} className="review-item-row" onClick={() => navigate('/tracker')}>
+                    <div className="review-info">
+                      <span className="review-title">{prob.title}</span>
+                      <div className="review-meta">
+                        <span className={`difficulty-pill ${diff.toLowerCase()}`}>
+                          {diff}
+                        </span>
+                        {prob.tags && prob.tags.slice(0, 2).map((t) => (
+                          <span key={t} className="tag-pill-micro">#{t}</span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="review-arrow">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+                        <polyline points="9 18 15 12 9 6" />
+                      </svg>
                     </div>
                   </div>
-                  <div className="review-arrow">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

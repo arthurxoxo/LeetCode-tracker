@@ -13,12 +13,19 @@ export default function Navbar() {
 
   return (
     <nav className="top-nav">
-      <div className="nav-logo">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-          <path d="M12 2A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2zm1 14.5h-2v-2h2v2zm0-4h-2V7.5h2v5z" />
-        </svg>
-        <span>LeetCode Tracker</span>
-      </div>
+      <NavLink to="/" className="nav-logo" onClick={closeMenu}>
+        <span className="nav-logo-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="16 18 22 12 16 6" />
+            <polyline points="8 6 2 12 8 18" />
+            <line x1="14" y1="4" x2="10" y2="20" />
+          </svg>
+        </span>
+        <span className="nav-logo-text">
+          <strong>LeetCode Tracker</strong>
+          <small>DSA Workspace</small>
+        </span>
+      </NavLink>
 
       {/* Hamburger icon for mobile */}
       <button className="mobile-menu-toggle" onClick={toggleMenu} aria-label="Toggle menu">

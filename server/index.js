@@ -20,6 +20,7 @@ app.use(cors({
 
     const allowedOrigins = [
       'http://localhost:5173',
+      'http://127.0.0.1:5173',
       'http://localhost:3000',
       'https://leet-code-tracker-indol.vercel.app',
     ];
@@ -29,8 +30,9 @@ app.use(cors({
       allowedOrigins.push(process.env.FRONTEND_URL);
     }
 
-    // Allow all Vercel preview/production deployments
-    if (origin.endsWith('.vercel.app') || allowedOrigins.includes(origin)) {
+    // Allow any local dev port (e.g. Vite fallback to 5174) and all Vercel deployments
+    const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    if (isLocalOrigin || origin.endsWith('.vercel.app') || allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
 
@@ -59,10 +61,18 @@ function loadLocalDB() {
 }
 
 function saveLocalDB() {
+  const tmpFile = `${DB_FILE}.tmp`;
   try {
-    fs.writeFileSync(DB_FILE, JSON.stringify({ users: memoryUsers, problems: memoryProblems }, null, 2), 'utf-8');
+    const payload = JSON.stringify({ users: memoryUsers, problems: memoryProblems }, null, 2);
+    fs.writeFileSync(tmpFile, payload, 'utf-8');
+    fs.renameSync(tmpFile, DB_FILE);
   } catch (e) {
     console.error('Failed to save db.json:', e.message);
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch (_) {
+      // ignore cleanup error
+    }
   }
 }
 
@@ -70,13 +80,28 @@ const localDB = loadLocalDB();
 let memoryUsers = localDB.users;
 let memoryProblems = localDB.problems;
 
-mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/leetcode-tracker')
+mongoose.connection.on('disconnected', () => {
+  dbConnected = false;
+  console.warn('MongoDB disconnected — falling back to local db.json');
+});
+
+mongoose.connection.on('connected', () => {
+  dbConnected = true;
+});
+
+mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/leetcode-tracker', {
+  serverSelectionTimeoutMS: 5000,
+})
   .then(() => {
     dbConnected = true;
-    console.log('MongoDB connected');
+    console.log('MongoDB connected — accounts persist permanently in MongoDB.');
   })
   .catch((err) => {
-    console.warn('MongoDB unavailable, using in-memory storage:', err.message);
+    dbConnected = false;
+    console.warn(`MongoDB unavailable (${err.message}). Using local db.json fallback (${memoryUsers.length} user(s) loaded).`);
+    if (process.env.RENDER) {
+      console.error('WARNING: Running on Render without MongoDB! Local db.json is wiped on Render restarts/redeploys. Set MONGO_URI to a MongoDB Atlas connection string in Render Environment Variables.');
+    }
   });
 
 const userSchema = new mongoose.Schema({
@@ -122,12 +147,18 @@ const authMiddleware = async (req, res, next) => {
 };
 
 const findUserByEmail = async (email) => {
-  if (dbConnected) return User.findOne({ email });
-  return memoryUsers.find((user) => user.email === email) || null;
+  const normalized = (email || '').trim().toLowerCase();
+  if (!normalized) return null;
+  if (dbConnected) return User.findOne({ email: normalized });
+  return memoryUsers.find((user) => (user.email || '').trim().toLowerCase() === normalized) || null;
 };
 
 const findUserById = async (id) => {
-  if (dbConnected) return User.findById(id);
+  if (!id) return null;
+  if (dbConnected) {
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    return User.findById(id);
+  }
   return memoryUsers.find((user) => user._id === id) || null;
 };
 
@@ -140,7 +171,10 @@ const createUserRecord = async (userData) => {
 };
 
 const updateUserRecord = async (id, updates) => {
-  if (dbConnected) return User.findByIdAndUpdate(id, updates, { new: true });
+  if (dbConnected) {
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    return User.findByIdAndUpdate(id, updates, { new: true });
+  }
   const index = memoryUsers.findIndex((user) => user._id === id);
   if (index === -1) return null;
   memoryUsers[index] = { ...memoryUsers[index], ...updates };
@@ -178,74 +212,106 @@ const deleteProblemRecord = async (id) => {
   return true;
 };
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, storage: dbConnected ? 'mongodb' : 'local-json' }));
 
 app.post('/api/auth/register', async (req, res) => {
-  const { name, email, password } = req.body;
-  const existingUser = await findUserByEmail(email);
-  if (existingUser) return res.status(400).json({ message: 'User already exists' });
+  try {
+    const name = (req.body?.name || '').trim();
+    const email = (req.body?.email || '').trim().toLowerCase();
+    const password = req.body?.password || '';
 
-  const hashedPassword = await bcrypt.hash(password, 10);
-  const defaultUsername = email.split('@')[0];
-  
-  const user = await createUserRecord({
-    name,
-    email,
-    password: hashedPassword,
-    leetcodeUsername: defaultUsername,
-    leetcodeCalendar: '{}',
-    leetcodeStats: { solvedAll: 0, solvedEasy: 0, solvedMedium: 0, solvedHard: 0 }
-  });
-
-  const token = jwt.sign({ id: user._id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '7d' });
-  res.json({
-    token,
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      leetcodeUsername: user.leetcodeUsername,
-      leetcodeCalendar: user.leetcodeCalendar,
-      leetcodeStats: user.leetcodeStats
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: 'Name, email, and password are required.' });
     }
-  });
+
+    const existingUser = await findUserByEmail(email);
+    if (existingUser) return res.status(400).json({ message: 'An account with this email already exists.' });
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const defaultUsername = email.split('@')[0];
+
+    const user = await createUserRecord({
+      name,
+      email,
+      password: hashedPassword,
+      leetcodeUsername: defaultUsername,
+      leetcodeCalendar: '{}',
+      leetcodeStats: { solvedAll: 0, solvedEasy: 0, solvedMedium: 0, solvedHard: 0 }
+    });
+
+    const token = jwt.sign({ id: user._id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '7d' });
+    res.status(201).json({
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        leetcodeUsername: user.leetcodeUsername,
+        leetcodeCalendar: user.leetcodeCalendar,
+        leetcodeStats: user.leetcodeStats
+      }
+    });
+  } catch (error) {
+    console.error('Register error:', error);
+    if (error.code === 11000) {
+      return res.status(400).json({ message: 'An account with this email already exists.' });
+    }
+    res.status(500).json({ message: 'Registration failed on server: ' + error.message });
+  }
 });
 
 app.post('/api/auth/login', async (req, res) => {
-  const user = await findUserByEmail(req.body.email);
-  if (!user) return res.status(400).json({ message: 'Invalid credentials' });
+  try {
+    const email = (req.body?.email || '').trim().toLowerCase();
+    const password = req.body?.password || '';
 
-  const valid = await bcrypt.compare(req.body.password, user.password);
-  if (!valid) return res.status(400).json({ message: 'Invalid credentials' });
-
-  const token = jwt.sign({ id: user._id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '7d' });
-  res.json({
-    token,
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      leetcodeUsername: user.leetcodeUsername || '',
-      leetcodeCalendar: user.leetcodeCalendar || '{}',
-      leetcodeStats: user.leetcodeStats || { solvedAll: 0, solvedEasy: 0, solvedMedium: 0, solvedHard: 0 }
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required.' });
     }
-  });
+
+    const user = await findUserByEmail(email);
+    if (!user) return res.status(400).json({ message: 'Invalid email or password.' });
+
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) return res.status(400).json({ message: 'Invalid email or password.' });
+
+    const token = jwt.sign({ id: user._id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '7d' });
+    res.json({
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        leetcodeUsername: user.leetcodeUsername || '',
+        leetcodeCalendar: user.leetcodeCalendar || '{}',
+        leetcodeStats: user.leetcodeStats || { solvedAll: 0, solvedEasy: 0, solvedMedium: 0, solvedHard: 0 }
+      }
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ message: 'Login failed on server: ' + error.message });
+  }
 });
 
 app.get('/api/auth/me', authMiddleware, async (req, res) => {
-  const user = await findUserById(req.user.id);
-  if (!user) return res.status(404).json({ message: 'User not found' });
-  
-  res.json({
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      leetcodeUsername: user.leetcodeUsername || '',
-      leetcodeCalendar: user.leetcodeCalendar || '{}',
-      leetcodeStats: user.leetcodeStats || { solvedAll: 0, solvedEasy: 0, solvedMedium: 0, solvedHard: 0 }
-    }
-  });
+  try {
+    const user = await findUserById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    res.json({
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        leetcodeUsername: user.leetcodeUsername || '',
+        leetcodeCalendar: user.leetcodeCalendar || '{}',
+        leetcodeStats: user.leetcodeStats || { solvedAll: 0, solvedEasy: 0, solvedMedium: 0, solvedHard: 0 }
+      }
+    });
+  } catch (error) {
+    console.error('/auth/me error:', error);
+    res.status(500).json({ message: 'Failed to load profile: ' + error.message });
+  }
 });
 
 app.post('/api/auth/profile', authMiddleware, async (req, res) => {

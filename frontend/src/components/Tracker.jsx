@@ -112,8 +112,43 @@ export default function Tracker() {
     setExpandedId(expandedId === id ? null : id);
   };
 
+  const hasActiveFilters = search.trim() !== '' || difficultyFilter !== 'All' || statusFilter !== 'All' || sortOrder !== 'newest';
+  const resetFilters = () => {
+    setSearch('');
+    setDifficultyFilter('All');
+    setStatusFilter('All');
+    setSortOrder('newest');
+  };
+
+  const trackerSummary = useMemo(() => {
+    const total = problems.length;
+    const solved = problems.filter((p) => p.status === 'Solved').length;
+    const review = problems.filter((p) => p.status === 'Review').length;
+    const easy = problems.filter((p) => p.difficulty === 'Easy').length;
+    const medium = problems.filter((p) => p.difficulty === 'Medium').length;
+    const hard = problems.filter((p) => p.difficulty === 'Hard').length;
+    return { total, solved, review, easy, medium, hard };
+  }, [problems]);
+
   return (
     <div className="tracker-container">
+      <section className="page-header-strip card">
+        <div>
+          <p className="banner-date">Workspace Log</p>
+          <h1>Problem Tracker</h1>
+          <p className="card-description no-margin">
+            Record solutions, categorize patterns, maintain notes, and flag tough problems for revision.
+          </p>
+        </div>
+        <div className="tracker-summary-pills">
+          <span className="summary-pill">Total <strong>{trackerSummary.total}</strong></span>
+          <span className="summary-pill easy">Easy <strong>{trackerSummary.easy}</strong></span>
+          <span className="summary-pill medium">Med <strong>{trackerSummary.medium}</strong></span>
+          <span className="summary-pill hard">Hard <strong>{trackerSummary.hard}</strong></span>
+          <span className="summary-pill review">Review <strong>{trackerSummary.review}</strong></span>
+        </div>
+      </section>
+
       <div className="tracker-layout">
         
         {/* Form Card for Log / Edit */}
@@ -262,6 +297,17 @@ export default function Tracker() {
                 </select>
               </div>
             </div>
+
+            <div className="toolbar-meta-row">
+              <span className="results-count">
+                Showing <strong>{filteredProblems.length}</strong> of <strong>{problems.length}</strong> problems
+              </span>
+              {hasActiveFilters && (
+                <button type="button" className="btn-reset-filters" onClick={resetFilters}>
+                  Reset filters
+                </button>
+              )}
+            </div>
           </div>
 
           {/* List display */}
@@ -278,21 +324,23 @@ export default function Tracker() {
               filteredProblems.map((prob) => {
                 const isExpanded = expandedId === prob._id;
                 const isConfirmingDelete = deleteConfirmId === prob._id;
+                const diff = prob.difficulty || 'Medium';
+                const status = prob.status || 'Solved';
                 
                 return (
-                  <article key={prob._id} className={`card problem-card-item ${prob.difficulty.toLowerCase()}`}>
+                  <article key={prob._id} className={`card problem-card-item ${diff.toLowerCase()}`}>
                     <div className="problem-card-header" onClick={() => toggleExpand(prob._id)}>
                       <div className="problem-title-section">
-                        <span className={`difficulty-indicator-dot ${prob.difficulty.toLowerCase()}`}></span>
+                        <span className={`difficulty-indicator-dot ${diff.toLowerCase()}`}></span>
                         <h4>{prob.title}</h4>
                       </div>
                       
                       <div className="problem-meta-pills">
-                        <span className={`difficulty-badge ${prob.difficulty.toLowerCase()}`}>
-                          {prob.difficulty}
+                        <span className={`difficulty-badge ${diff.toLowerCase()}`}>
+                          {diff}
                         </span>
-                        <span className={`status-badge ${prob.status.toLowerCase()}`}>
-                          {prob.status}
+                        <span className={`status-badge ${status.toLowerCase()}`}>
+                          {status}
                         </span>
                         
                         <svg className={`expand-arrow ${isExpanded ? 'active' : ''}`} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
